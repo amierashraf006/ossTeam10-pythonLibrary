@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import List, Literal
 from pydantic import BaseModel, Field
+from zipfile import ZipFile
 
 
 class FinancialDocument(BaseModel):
@@ -39,8 +40,36 @@ class DocumentBatch(BaseModel):
 
 
 def extract_zip(zip_path: str | Path, extract_dir: str | Path) -> List[Path]:
-    """Extract supported financial document files from a ZIP archive.
+    zip_path = Path(zip_path)
 
+    if not zip_path.exists():
+        raise FileNotFoundError(f"File not found: {zip_path}")
+
+    extract_dir = Path("extracted")
+    extract_dir.mkdir(parents=True, exist_ok=True)
+    supported_extensions = {".jpeg", ".jpg", ".png", ".pdf", ".csv", ".xlsx"}
+
+    with ZipFile(zip_path, "r") as zip_file:
+        for file_info in zip_file.infolist():
+            print(file_info.filename)    
+            file_path = Path(file_info.filename)
+            extension = file_path.suffix.lower()
+            if extension not in supported_extensions:
+                continue
+            if any(part == "__MACOSX" or part.startswith(".") for part in file_path.parts):
+                continue
+            destination = (extract_dir / file_path).resolve()
+            resolved_extract_dir = extract_dir.resolve()
+            if not destination.is_relative_to(resolved_extract_dir):
+                continue
+            extracted_file = []
+            extracted_path = zip_file.extract(file_info, extract_dir)
+            extracted_file.append(Path(extracted_path))
+    return sorted(extracted_file)
+
+
+    """Extract supported financial document files from a ZIP archive.
+    
     Args:
         zip_path (str | Path): Path to the input .zip file.
         extract_dir (str | Path): Directory where extracted files will be saved.
