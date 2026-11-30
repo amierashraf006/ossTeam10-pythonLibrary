@@ -83,7 +83,6 @@ def test_document_batch_schema(sample_record: dict):
 # 2. extract_zip
 # ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=False)
 def test_extract_zip_filters_supported_files(sample_zip: Path, tmp_path: Path):
     out_dir = tmp_path / "extracted"
     files = extract_zip(sample_zip, out_dir)
@@ -94,13 +93,15 @@ def test_extract_zip_filters_supported_files(sample_zip: Path, tmp_path: Path):
     assert "notes.txt" not in names
     assert not any("__MACOSX" in str(f) for f in files)
 
-
-@pytest.mark.xfail(raises=NotImplementedError, strict=False)
 def test_extract_zip_missing_file_raises(tmp_path: Path):
     with pytest.raises(FileNotFoundError):
         extract_zip(tmp_path / "does_not_exist.zip", tmp_path / "out")
 
+def test_extract_zip_returns_sorted_paths(sample_zip: Path, tmp_path: Path):
+    out_dir = tmp_path / "extracted"
+    files = extract_zip(sample_zip, out_dir)
 
+    assert files == sorted(files)
 # ---------------------------------------------------------------------------
 # 3. parse_document
 # ---------------------------------------------------------------------------
