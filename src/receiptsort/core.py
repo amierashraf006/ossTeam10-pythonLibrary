@@ -50,6 +50,7 @@ def extract_zip(zip_path: str | Path, extract_dir: str | Path) -> List[Path]:
     supported_extensions = {".jpeg", ".jpg", ".png", ".pdf", ".csv", ".xlsx"}
 
     with ZipFile(zip_path, "r") as zip_file:
+        extracted_file = []
         for file_info in zip_file.infolist():
             print(file_info.filename)    
             file_path = Path(file_info.filename)
@@ -62,7 +63,7 @@ def extract_zip(zip_path: str | Path, extract_dir: str | Path) -> List[Path]:
             resolved_extract_dir = extract_dir.resolve()
             if not destination.is_relative_to(resolved_extract_dir):
                 continue
-            extracted_file = []
+            
             extracted_path = zip_file.extract(file_info, extract_dir)
             extracted_file.append(Path(extracted_path))
     return sorted(extracted_file)
