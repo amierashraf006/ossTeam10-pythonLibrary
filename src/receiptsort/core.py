@@ -38,21 +38,20 @@ class DocumentBatch(BaseModel):
 
     items: List[FinancialDocument]
 
-
+"""Extract supported financial document files from a ZIP archive."""
 def extract_zip(zip_path: str | Path, extract_dir: str | Path) -> List[Path]:
     zip_path = Path(zip_path)
 
     if not zip_path.exists():
         raise FileNotFoundError(f"File not found: {zip_path}")
 
-    extract_dir = Path("extracted")
+    extract_dir = Path(extract_dir)
     extract_dir.mkdir(parents=True, exist_ok=True)
     supported_extensions = {".jpeg", ".jpg", ".png", ".pdf", ".csv", ".xlsx"}
 
     with ZipFile(zip_path, "r") as zip_file:
         extracted_file = []
-        for file_info in zip_file.infolist():
-            print(file_info.filename)    
+        for file_info in zip_file.infolist():    
             file_path = Path(file_info.filename)
             extension = file_path.suffix.lower()
             if extension not in supported_extensions:
@@ -68,13 +67,7 @@ def extract_zip(zip_path: str | Path, extract_dir: str | Path) -> List[Path]:
             extracted_file.append(Path(extracted_path))
     return sorted(extracted_file)
 
-
-    """Extract supported financial document files from a ZIP archive.
-    
-    Args:
-        zip_path (str | Path): Path to the input .zip file.
-        extract_dir (str | Path): Directory where extracted files will be saved.
-
+    """
     Returns:
         List[Path]: List of paths to valid extracted document files.
 
