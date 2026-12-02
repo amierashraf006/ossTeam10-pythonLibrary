@@ -106,6 +106,11 @@ def test_extract_zip_returns_sorted_paths(sample_zip: Path, tmp_path: Path):
 # 3. parse_document
 # ---------------------------------------------------------------------------
 
+def test_parse_document_missing_file_raises(tmp_path: Path):
+    with pytest.raises(FileNotFoundError):
+        parse_document(tmp_path / "missing_receipt.jpg")
+
+
 def test_parse_document_unsupported_extension_raises(tmp_path: Path):
     bad_file = tmp_path / "readme.txt"
     bad_file.write_text("hello", encoding="utf-8")
@@ -114,7 +119,7 @@ def test_parse_document_unsupported_extension_raises(tmp_path: Path):
         parse_document(bad_file)
 
 
-def test_parse_document_returns_structured_dicts(
+def test_parse_document_mimetype_returns_structured_dicts(
     sample_record: dict, tmp_path: Path
 ):
     img_path = DATA_DIR / "test_image.png"
@@ -138,6 +143,25 @@ def test_parse_document_returns_structured_dicts(
     assert records[0]["Vendor"] == "Starbucks"
     assert records[0]["Category"] == "Food & Dining"
 
+
+def test_parse_document_csv_returns_structured_dicts(
+    sample_record: dict, tmp_path: Path
+):
+    csv_path = tmp_path / "statement.csv"
+    csv_path.write_text("Date,Vendor,Amount\n2026-12-02,Starbucks,5.50\n", encoding="utf-8")
+
+    mock_batch = DocumentBatch(items=[FinancialDocument(**sample_record)])
+    mock_response = MagicMock()
+    mock_response.text = mock_batch.model_dump_json()
+
+    with patch("receiptsort.core.genai.Client") as mock_client_cls:
+        mock_client = mock_client_cls.return_value
+        mock_client.models.generate_content.return_value = mock_response
+
+        records = parse_document(csv_path)
+
+    assert len(records) == 1
+    assert records[0]["Receipt_Number"] == "INV-2026-001"
     
 # ---------------------------------------------------------------------------
 # 4. export_to_excel

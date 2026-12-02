@@ -13,6 +13,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from pydantic import BaseModel, Field
 
+SUPPORTED_EXTENSIONS = {".jpeg", ".jpg", ".png", ".pdf", ".csv", ".xlsx"}
+
 MIME_TYPES = {
     ".jpeg": "image/jpeg",
     ".jpg": "image/jpeg",
@@ -90,14 +92,13 @@ def extract_zip(zip_path: str | Path, extract_dir: str | Path) -> List[Path]:
 
     extract_dir = Path(extract_dir)
     extract_dir.mkdir(parents=True, exist_ok=True)
-    supported_extensions = {".jpeg", ".jpg", ".png", ".pdf", ".csv", ".xlsx"}
 
     with ZipFile(zip_path, "r") as zip_file:
         extracted_file = []
         for file_info in zip_file.infolist():    
             file_path = Path(file_info.filename)
             extension = file_path.suffix.lower()
-            if extension not in supported_extensions:
+            if extension not in SUPPORTED_EXTENSIONS:
                 continue
             if any(part == "__MACOSX" or part.startswith(".") for part in file_path.parts):
                 continue
@@ -110,6 +111,31 @@ def extract_zip(zip_path: str | Path, extract_dir: str | Path) -> List[Path]:
             extracted_file.append(Path(extracted_path))
     return sorted(extracted_file)
 
+def _tabular_file_to_text(file_path: Path) -> str:
+    """Convert a CSV or Excel file into a readable CSV-formatted text string.
+    Args:
+        file_path (Path): Path to a ``.csv`` or ``.xlsx`` spreadsheet file.
+    Returns:
+        str: Plain-text representation of all non-empty rows across sheets.
+    Raises:
+        OSError: If the file cannot be read or opened.
+    Examples:
+        >>> text = _tabular_file_to_text(Path("transactions.csv"))
+        >>> isinstance(text, str)
+        True
+    """
+    if file_path.suffix.lower() == ".csv":
+        return file_path.read_text(encoding="utf-8-sig", errors="replace")
+    wb = openpyxl.load_workbook(file_path, data_only=True)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    for sheet_name in wb.sheetnames:
+        writer.writerow([f"--- Sheet: {sheet_name} ---"])
+        for row in wb[sheet_name].iter_rows(values_only=True):
+            if any(cell is not None for cell in row):
+                writer.writerow(["" if cell is None else str(cell) for cell in row])
+    return output.getvalue()
+
 def parse_document(file_path: str | Path) -> List[dict]:
     """Extract and categorize financial transactions from a single file using Gemini.
 
@@ -120,6 +146,7 @@ def parse_document(file_path: str | Path) -> List[dict]:
         List[dict]: Extracted transaction records matching ``FinancialDocument``.
 
     Raises:
+        FileNotFoundError: If ``file_path`` does not exist.
         ValueError: If the file extension is not supported.
 
     Examples:
@@ -133,22 +160,34 @@ def parse_document(file_path: str | Path) -> List[dict]:
         raise FileNotFoundError(f"Document not found: {path}")
 
     ext = path.suffix.lower()
-    if ext not in MIME_TYPES:
-        raise ValueError(f"Unsupported file extension: '{ext}'")
+    if ext not in SUPPORTED_EXTENSIONS:
+        raise ValueError(
+            f"Unsupported file extension '{ext}'. Supported types: {sorted(SUPPORTED_EXTENSIONS)}"
+        )
 
     client = genai.Client()
-    doc_part = types.Part.from_bytes(data=path.read_bytes(), mime_type=MIME_TYPES[ext])
+
+    if ext in MIME_TYPES:
+        document_part = types.Part.from_bytes(
+            data=path.read_bytes(),
+            mime_type=MIME_TYPES[ext],
+        )
+        contents = [EXTRACTION_PROMPT, document_part]
+    else:
+        tabular_text = _tabular_file_to_text(path)
+        contents = [f"{EXTRACTION_PROMPT}\n\nDocument Data ({path.name}):\n{tabular_text}"]
 
     response = client.models.generate_content(
         model="gemini-2.5-flash",
-        contents=[EXTRACTION_PROMPT, doc_part],
+        contents=contents,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             response_schema=DocumentBatch,
             temperature=0.1,
         ),
     )
-    batch = DocumentBatch.model_validate_json(response.text or '{"items": []}')
+
+    batch = DocumentBatch.model_validate_json(response.text)
     return [item.model_dump() for item in batch.items]
 
 def export_to_excel(records: List[dict], output_path: str | Path) -> Path:
