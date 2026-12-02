@@ -106,7 +106,6 @@ def test_extract_zip_returns_sorted_paths(sample_zip: Path, tmp_path: Path):
 # 3. parse_document
 # ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=False)
 def test_parse_document_unsupported_extension_raises(tmp_path: Path):
     bad_file = tmp_path / "readme.txt"
     bad_file.write_text("hello", encoding="utf-8")
@@ -115,7 +114,6 @@ def test_parse_document_unsupported_extension_raises(tmp_path: Path):
         parse_document(bad_file)
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=False)
 def test_parse_document_returns_structured_dicts(
     sample_record: dict, tmp_path: Path
 ):
@@ -125,18 +123,26 @@ def test_parse_document_returns_structured_dicts(
         img_path = tmp_path / "fallback.png"
         img_path.write_bytes(b"fake-image")
 
-    records = parse_document(img_path)
+    mock_batch = DocumentBatch(items=[FinancialDocument(**sample_record)])
+    mock_response = MagicMock()
+    mock_response.text = mock_batch.model_dump_json()
+
+    with patch("receiptsort.core.genai.Client") as mock_client_cls:
+        mock_client = mock_client_cls.return_value
+        mock_client.models.generate_content.return_value = mock_response
+
+        records = parse_document(img_path)
 
     assert isinstance(records, list)
     assert len(records) == 1
     assert records[0]["Vendor"] == "Starbucks"
     assert records[0]["Category"] == "Food & Dining"
+
     
 # ---------------------------------------------------------------------------
 # 4. export_to_excel
 # ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=False)
 def test_export_to_excel_creates_valid_workbook(sample_record: dict, tmp_path: Path):
     out_xlsx = tmp_path / "output.xlsx"
     result = export_to_excel([sample_record], out_xlsx)
@@ -153,7 +159,6 @@ def test_export_to_excel_creates_valid_workbook(sample_record: dict, tmp_path: P
     assert ws.max_row == 2
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=False)
 def test_export_to_excel_empty_records_raises(tmp_path: Path):
     with pytest.raises(ValueError):
         export_to_excel([], tmp_path / "empty.xlsx")
