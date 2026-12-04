@@ -7,14 +7,14 @@ Small business owners, accountants, and personal finance managers often spend ho
 - Keyword-Based Classification: Matches transaction descriptions against predefined rules to assign budget categories (such as `Food`, `Transport`, and `Fixed Costs`), labeling unmatched entries as `Uncategorized`.
 - Non-Destructive Export: Saves a new Excel file with a populated `Category` column
   
-## 2. Installation        <- TestPyPI command today, pip install <name> later
+## 2. Installation        
 - Install the package from TestPyPI (dependencies are installed from PyPI):
 
 ```bash
 pip install -i https://pypi.org --extra-index-url https://pypi.org receiptsort==0.1.0
 ```
 
-## 3. Quick start         <- five lines, input file to result
+## 3. Quick start         
 ```python
 from ossimg.core import grayscale
 input_file = "input.png"
@@ -23,7 +23,7 @@ result = grayscale(input_file, output_file)
 print(result)
 ```
 
-## 4. Dependencies        <- your import list, with licenses
+## 4. Dependencies      
 1. Pandas
 License: BSD 3-Clause 
 
@@ -45,7 +45,7 @@ License: Apache 2.0
 7. StreamLit
 License: Apache 2.0
 
-## 5. Tests               <- TODO (later in this course)
+## 5. Tests              
 python -m pip install -e . pytest
 python -m pytest
 ## 6. Documentation       <- MkDocs site, API page link
