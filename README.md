@@ -7,20 +7,27 @@ Small business owners, accountants, and personal finance managers often spend ho
 - **Gemini-Powered Extraction & Classification:** Uses Google Gemini AI to extract structured details (receipt type, receipt number, currency, tax amount, date, and file name) and classifies transactions across 8 core categories: **Transportation, Food & Dining, Utilities, Office & Supplies, IT & Hardware, Banking & Finance, Accommodation, and Other**. Unmatched entries are tagged as `Uncategorized`.
 - **Non-Destructive Export:** Saves a new Excel file populated with the structured fields and assigned categories using `openpyxl`.
   
-## 2. Installation        <- TestPyPI command today, pip install <name> later
-> To install the package locally for development, run:
-> pip install -e .
->in git bash
+## 2. Installation        
+- Install the package from TestPyPI (dependencies are installed from PyPI):
 
-## 3. Quick start         <- five lines, input file to result
-1. Run pip install -e . in gitbash.
-2. Set API key using export GEMINI_API_KEY="your_key".
-3. Prepare raw receipt images or PDFs inside receipts.zip.
-4. Run *(insert import method)*
-5. Open your newly generated, categorized spreadsheet at output_report.xlsx.
+```bash
+pip install -i https://pypi.org --extra-index-url https://pypi.org receiptsort==0.1.0
+```
 
-## 4. Dependencies        <- your import list, with licenses
-1. Openpyxl (Read and write and export excel files)
+## 3. Quick start         
+```python
+from ossimg.core import grayscale
+input_file = "input.png"
+output_file = "output.png"
+result = grayscale(input_file, output_file)
+print(result)
+```
+
+## 4. Dependencies      
+1. Pandas
+License: BSD 3-Clause 
+
+2. Openpyxl
 License: MIT
 
 2. RapidFuzz (For fuzzy comparison, text matching and handle typos)
@@ -41,7 +48,7 @@ License: Apache 2.0
 7. Pydantic (Data validation and parsing, use Python type hints to enforce data schemas)
 License: MIT
 
-## 5. Tests               <- TODO (later in this course)
+## 5. Tests              
 python -m pip install -e . pytest
 python -m pytest
 

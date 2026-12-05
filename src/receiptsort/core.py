@@ -1,9 +1,39 @@
 """Core functions for receiptsort financial document extraction."""
 
+import csv
+import io
 from pathlib import Path
 from typing import List, Literal
+from zipfile import ZipFile
+
+from google import genai
+from google.genai import types
+import openpyxl
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
 from pydantic import BaseModel, Field
 
+SUPPORTED_EXTENSIONS = {".jpeg", ".jpg", ".png", ".pdf", ".csv", ".xlsx"}
+
+MIME_TYPES = {
+    ".jpeg": "image/jpeg",
+    ".jpg": "image/jpeg",
+    ".png": "image/png",
+    ".pdf": "application/pdf",
+}
+
+EXTRACTION_PROMPT = """
+You are an expert financial document parser and bookkeeper.
+Analyze the provided financial document (receipt, invoice, bank slip, statement, or ledger)
+and extract every distinct financial transaction into the requested structured JSON schema.
+
+Rules:
+1. Extract Date in YYYY-MM-DD format and Time in HH:MM 24-hour format (use '--:--' if unavailable).
+2. Classify each transaction strictly into one of the allowed Category values.
+3. Set AI_Inferred to 'Yes' if you inferred the Category from the vendor/context rather than seeing it explicitly printed on the document; otherwise 'No'.
+4. Ensure Subtotal, Tax, and Total_Amount are numeric floats (use 0.0 if tax or subtotal is not itemized).
+5. Use standard 3-letter ISO currency codes (e.g., USD, MYR, KRW, EUR, SGD).
+"""
 
 class FinancialDocument(BaseModel):
     """Structured schema representing a single extracted financial transaction."""
@@ -37,27 +67,74 @@ class DocumentBatch(BaseModel):
 
     items: List[FinancialDocument]
 
-
 def extract_zip(zip_path: str | Path, extract_dir: str | Path) -> List[Path]:
     """Extract supported financial document files from a ZIP archive.
 
     Args:
         zip_path (str | Path): Path to the input .zip file.
         extract_dir (str | Path): Directory where extracted files will be saved.
-
+    
     Returns:
         List[Path]: List of paths to valid extracted document files.
-
+    
     Raises:
         FileNotFoundError: If ``zip_path`` does not exist.
-
+    
     Examples:
         >>> files = extract_zip("samples.zip", "temp_docs")
         >>> isinstance(files, list)
         True
     """
-    raise NotImplementedError
+    zip_path = Path(zip_path)
 
+    if not zip_path.exists():
+        raise FileNotFoundError(f"File not found: {zip_path}")
+
+    extract_dir = Path(extract_dir)
+    extract_dir.mkdir(parents=True, exist_ok=True)
+
+    with ZipFile(zip_path, "r") as zip_file:
+        extracted_file = []
+        for file_info in zip_file.infolist():    
+            file_path = Path(file_info.filename)
+            extension = file_path.suffix.lower()
+            if extension not in SUPPORTED_EXTENSIONS:
+                continue
+            if any(part == "__MACOSX" or part.startswith(".") for part in file_path.parts):
+                continue
+            destination = (extract_dir / file_path).resolve()
+            resolved_extract_dir = extract_dir.resolve()
+            if not destination.is_relative_to(resolved_extract_dir):
+                continue
+            
+            extracted_path = zip_file.extract(file_info, extract_dir)
+            extracted_file.append(Path(extracted_path))
+    return sorted(extracted_file)
+
+def _tabular_file_to_text(file_path: Path) -> str:
+    """Convert a CSV or Excel file into a readable CSV-formatted text string.
+    Args:
+        file_path (Path): Path to a ``.csv`` or ``.xlsx`` spreadsheet file.
+    Returns:
+        str: Plain-text representation of all non-empty rows across sheets.
+    Raises:
+        OSError: If the file cannot be read or opened.
+    Examples:
+        >>> text = _tabular_file_to_text(Path("transactions.csv"))
+        >>> isinstance(text, str)
+        True
+    """
+    if file_path.suffix.lower() == ".csv":
+        return file_path.read_text(encoding="utf-8-sig", errors="replace")
+    wb = openpyxl.load_workbook(file_path, data_only=True)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    for sheet_name in wb.sheetnames:
+        writer.writerow([f"--- Sheet: {sheet_name} ---"])
+        for row in wb[sheet_name].iter_rows(values_only=True):
+            if any(cell is not None for cell in row):
+                writer.writerow(["" if cell is None else str(cell) for cell in row])
+    return output.getvalue()
 
 def parse_document(file_path: str | Path) -> List[dict]:
     """Extract and categorize financial transactions from a single file using Gemini.
@@ -69,6 +146,7 @@ def parse_document(file_path: str | Path) -> List[dict]:
         List[dict]: Extracted transaction records matching ``FinancialDocument``.
 
     Raises:
+        FileNotFoundError: If ``file_path`` does not exist.
         ValueError: If the file extension is not supported.
 
     Examples:
@@ -76,8 +154,41 @@ def parse_document(file_path: str | Path) -> List[dict]:
         >>> "Total_Amount" in records[0]
         True
     """
-    raise NotImplementedError
 
+    path = Path(file_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Document not found: {path}")
+
+    ext = path.suffix.lower()
+    if ext not in SUPPORTED_EXTENSIONS:
+        raise ValueError(
+            f"Unsupported file extension '{ext}'. Supported types: {sorted(SUPPORTED_EXTENSIONS)}"
+        )
+
+    client = genai.Client()
+
+    if ext in MIME_TYPES:
+        document_part = types.Part.from_bytes(
+            data=path.read_bytes(),
+            mime_type=MIME_TYPES[ext],
+        )
+        contents = [EXTRACTION_PROMPT, document_part]
+    else:
+        tabular_text = _tabular_file_to_text(path)
+        contents = [f"{EXTRACTION_PROMPT}\n\nDocument Data ({path.name}):\n{tabular_text}"]
+
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=contents,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=DocumentBatch,
+            temperature=0.1,
+        ),
+    )
+
+    batch = DocumentBatch.model_validate_json(response.text)
+    return [item.model_dump() for item in batch.items]
 
 def export_to_excel(records: List[dict], output_path: str | Path) -> Path:
     """Save extracted financial records into a formatted master Excel file.
@@ -97,4 +208,44 @@ def export_to_excel(records: List[dict], output_path: str | Path) -> Path:
         >>> out.name
         'out.xlsx'
     """
-    raise NotImplementedError
+    if not records:
+        raise ValueError("Records cannot be empty.")
+
+    columns = list(FinancialDocument.model_fields)
+
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "Transactions"
+
+    worksheet.append(columns)
+
+    for record in records:
+        row = [record.get(col) for col in columns]
+        worksheet.append(row)
+
+    for cell in worksheet[1]:
+        cell.font = Font(bold=True)
+        cell.fill = PatternFill(
+            fill_type="solid",
+            fgColor="E2F0D9"
+        )
+
+    for row in worksheet.iter_rows(min_row=2, min_col=8, max_col=10):
+        for cell in row:
+            cell.number_format = "#,##0.00"
+
+    for column_cells in worksheet.columns:
+        max_length = 0
+
+        for cell in column_cells:
+            if cell.value is not None:
+                max_length = max(max_length, len(str(cell.value)))
+
+        column_letter = column_cells[0].column_letter
+        worksheet.column_dimensions[column_letter].width = max_length + 2
+
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    workbook.save(output_path)
+    return output_path
