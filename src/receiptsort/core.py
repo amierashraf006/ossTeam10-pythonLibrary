@@ -1,12 +1,37 @@
 """Core functions for receiptsort financial document extraction."""
 
+import csv
+import io
 from pathlib import Path
 from typing import List, Literal
-from pydantic import BaseModel, Field
 from zipfile import ZipFile
+
+from google import genai
+from google.genai import types
+import openpyxl
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
+from pydantic import BaseModel, Field
 
+MIME_TYPES = {
+    ".jpeg": "image/jpeg",
+    ".jpg": "image/jpeg",
+    ".png": "image/png",
+    ".pdf": "application/pdf",
+}
+
+EXTRACTION_PROMPT = """
+You are an expert financial document parser and bookkeeper.
+Analyze the provided financial document (receipt, invoice, bank slip, statement, or ledger)
+and extract every distinct financial transaction into the requested structured JSON schema.
+
+Rules:
+1. Extract Date in YYYY-MM-DD format and Time in HH:MM 24-hour format (use '--:--' if unavailable).
+2. Classify each transaction strictly into one of the allowed Category values.
+3. Set AI_Inferred to 'Yes' if you inferred the Category from the vendor/context rather than seeing it explicitly printed on the document; otherwise 'No'.
+4. Ensure Subtotal, Tax, and Total_Amount are numeric floats (use 0.0 if tax or subtotal is not itemized).
+5. Use standard 3-letter ISO currency codes (e.g., USD, MYR, KRW, EUR, SGD).
+"""
 
 class FinancialDocument(BaseModel):
     """Structured schema representing a single extracted financial transaction."""
@@ -40,8 +65,24 @@ class DocumentBatch(BaseModel):
 
     items: List[FinancialDocument]
 
-"""Extract supported financial document files from a ZIP archive."""
 def extract_zip(zip_path: str | Path, extract_dir: str | Path) -> List[Path]:
+    """Extract supported financial document files from a ZIP archive.
+
+    Args:
+        zip_path (str | Path): Path to the input .zip file.
+        extract_dir (str | Path): Directory where extracted files will be saved.
+    
+    Returns:
+        List[Path]: List of paths to valid extracted document files.
+    
+    Raises:
+        FileNotFoundError: If ``zip_path`` does not exist.
+    
+    Examples:
+        >>> files = extract_zip("samples.zip", "temp_docs")
+        >>> isinstance(files, list)
+        True
+    """
     zip_path = Path(zip_path)
 
     if not zip_path.exists():
@@ -69,21 +110,6 @@ def extract_zip(zip_path: str | Path, extract_dir: str | Path) -> List[Path]:
             extracted_file.append(Path(extracted_path))
     return sorted(extracted_file)
 
-    """
-    Returns:
-        List[Path]: List of paths to valid extracted document files.
-
-    Raises:
-        FileNotFoundError: If ``zip_path`` does not exist.
-
-    Examples:
-        >>> files = extract_zip("samples.zip", "temp_docs")
-        >>> isinstance(files, list)
-        True
-    """
-    raise NotImplementedError
-
-
 def parse_document(file_path: str | Path) -> List[dict]:
     """Extract and categorize financial transactions from a single file using Gemini.
 
@@ -101,8 +127,29 @@ def parse_document(file_path: str | Path) -> List[dict]:
         >>> "Total_Amount" in records[0]
         True
     """
-    raise NotImplementedError
 
+    path = Path(file_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Document not found: {path}")
+
+    ext = path.suffix.lower()
+    if ext not in MIME_TYPES:
+        raise ValueError(f"Unsupported file extension: '{ext}'")
+
+    client = genai.Client()
+    doc_part = types.Part.from_bytes(data=path.read_bytes(), mime_type=MIME_TYPES[ext])
+
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=[EXTRACTION_PROMPT, doc_part],
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=DocumentBatch,
+            temperature=0.1,
+        ),
+    )
+    batch = DocumentBatch.model_validate_json(response.text or '{"items": []}')
+    return [item.model_dump() for item in batch.items]
 
 def export_to_excel(records: List[dict], output_path: str | Path) -> Path:
     """Save extracted financial records into a formatted master Excel file.
