@@ -1,11 +1,11 @@
 # ossTeam10-pythonLibrary
 
 ## 1. What it does        
-Small business owners, accountants, and personal finance managers often spend hours manually sorting through monthly bank statements. This library automates transaction categorization using rule-based keyword matching:
+Small business owners, accountants, and personal finance managers often spend hours manually sorting through monthly receipts. This library automates document parsing and categorization using Google Gemini AI and Pydantic:
 
-- Reads Bank Statements: Loads zip file containing raw receipt formatted as `.jpg/.png/.pdf`
-- Keyword-Based Classification: Matches transaction descriptions against predefined rules to assign budget categories (such as `Food`, `Transport`, and `Fixed Costs`), labeling unmatched entries as `Uncategorized`.
-- Non-Destructive Export: Saves a new Excel file with a populated `Category` column
+- **ZIP Archive Processing:** Loads a ZIP file containing raw receipt formatted as `.jpg`, `.png`, or `.pdf`.
+- **Gemini-Powered Extraction & Classification:** Uses Google Gemini AI to extract structured details (receipt type, receipt number, currency, tax amount, date, and file name) and classifies transactions across 8 core categories: **Transportation, Food & Dining, Utilities, Office & Supplies, IT & Hardware, Banking & Finance, Accommodation, and Other**. Unmatched entries are tagged as `Uncategorized`.
+- **Non-Destructive Export:** Saves a new Excel file populated with the structured fields and assigned categories using `openpyxl`.
   
 ## 2. Installation        
 - Install the package from TestPyPI (dependencies are installed from PyPI):
@@ -30,24 +30,28 @@ License: BSD 3-Clause
 2. Openpyxl
 License: MIT
 
-3. RapidFuzz
+2. RapidFuzz (For fuzzy comparison, text matching and handle typos)
 License: MIT
 
-4. matplotlib
-License: PSF based
-
-5. pyteserract
+3. PyTesseract (Python wrapper for Tesseract-OCR, read & extract text from images)
 License: Apache 2.0
 
-6. Teserract OCR
+4. Teserract-OCR (Open-Source optical character, scan images to recognise text)
 License: Apache 2.0
 
-7. StreamLit
+5. StreamLit (Build and share interactive UI)
 License: Apache 2.0
+
+6. The Gemini SDK (Connecting applications to Gemini AI models)
+License: Apache 2.0
+
+7. Pydantic (Data validation and parsing, use Python type hints to enforce data schemas)
+License: MIT
 
 ## 5. Tests              
 python -m pip install -e . pytest
 python -m pytest
+
 ## 6. Documentation       <- MkDocs site, API page link
 - The project documentation is available on our MkDocs website.
 - MkDocssite: https://amierashraf006.github.io/ossTeam10-pythonLibrary
@@ -56,14 +60,14 @@ python -m pytest
 ## 7. Release             <- TODO (later in this course)
 
 ## 8. Team                
-- Team Members & GitHub IDs:
+1. Team Members & GitHub IDs:
     - Amier Ashraf (@amierashraf006)
     - Farina Nadia (@farinanadiaa)
     - Iman Insyirah (@imaninsyirahsohaimi)
     - Yan Xiyang (@heptapoda)
     - Kim Hyeong-Su (@khs16728)
       
-- Team Rules: 
+2. Team Rules: 
     - Pull request size:
         - One small function(about 100 changed lines)
     - Review process:
@@ -87,8 +91,8 @@ python -m pytest
             - refactor: ... (Restructuring code without adding a feature or fixing a bug)
             - test: ... (Adding or updating tests) chore: ... (Maintenance tasks, dependency upgrades, or build config updates)
          
-- AI usage: Use the disclosure rule from this course
-  - AI Usage: AI assistance is utilized for drafting code structures, documentation formatting, and debugging under course guidelines.
+3. AI usage:
+    - AI assistance is utilized for drafting code structures, documentation formatting, and debugging under course guidelines.
 
 ## 9. License         
 - MIT License. See LICENSE for details.
