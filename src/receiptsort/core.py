@@ -172,7 +172,11 @@ def parse_document(
         )
 
     if client is None:
-        resolved_api_key = api_key or os.environ.get("GEMINI_API_KEY")
+        resolved_api_key = (
+            api_key 
+            or os.environ.get("GEMINI_API_KEY")
+            or os.environ.get("GOOGLE_API_KEY")
+        )
         if not resolved_api_key:
             raise ValueError(
                 "Missing Gemini API key. Get a free key at https://aistudio.google.com/api-keys, "
