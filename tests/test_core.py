@@ -119,9 +119,23 @@ def test_parse_document_unsupported_extension_raises(tmp_path: Path):
         parse_document(bad_file)
 
 
-def test_parse_document_mimetype_returns_structured_dicts(
-    sample_record: dict, tmp_path: Path
+def test_parse_document_missing_api_key_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+
+    img_path = tmp_path / "receipt.png"
+    img_path.write_bytes(b"fake-image")
+
+    with pytest.raises(ValueError, match="Missing Gemini API key"):
+        parse_document(img_path)
+
+
+def test_parse_document_mimetype_returns_structured_dicts(
+    sample_record: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-env-key")
     img_path = DATA_DIR / "test_image.png"
 
     if not img_path.exists():
@@ -138,6 +152,7 @@ def test_parse_document_mimetype_returns_structured_dicts(
 
         records = parse_document(img_path)
 
+    mock_client_cls.assert_called_once_with(api_key="fake-env-key")
     assert isinstance(records, list)
     assert len(records) == 1
     assert records[0]["Vendor"] == "Starbucks"
@@ -145,8 +160,9 @@ def test_parse_document_mimetype_returns_structured_dicts(
 
 
 def test_parse_document_csv_returns_structured_dicts(
-    sample_record: dict, tmp_path: Path
+    sample_record: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-env-key")
     csv_path = tmp_path / "statement.csv"
     csv_path.write_text("Date,Vendor,Amount\n2026-12-02,Starbucks,5.50\n", encoding="utf-8")
 
@@ -162,7 +178,51 @@ def test_parse_document_csv_returns_structured_dicts(
 
     assert len(records) == 1
     assert records[0]["Receipt_Number"] == "INV-2026-001"
-    
+
+
+def test_parse_document_explicit_api_key_overrides_env(
+    sample_record: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("GEMINI_API_KEY", "env-key")
+    img_path = tmp_path / "receipt.png"
+    img_path.write_bytes(b"fake-image")
+
+    mock_batch = DocumentBatch(items=[FinancialDocument(**sample_record)])
+    mock_response = MagicMock()
+    mock_response.text = mock_batch.model_dump_json()
+
+    with patch("receiptsort.core.genai.Client") as mock_client_cls:
+        mock_client = mock_client_cls.return_value
+        mock_client.models.generate_content.return_value = mock_response
+
+        records = parse_document(img_path, api_key="explicit-key")
+
+    mock_client_cls.assert_called_once_with(api_key="explicit-key")
+    assert len(records) == 1
+
+
+def test_parse_document_uses_injected_client(
+    sample_record: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+
+    img_path = tmp_path / "receipt.png"
+    img_path.write_bytes(b"fake-image")
+
+    mock_batch = DocumentBatch(items=[FinancialDocument(**sample_record)])
+    mock_response = MagicMock()
+    mock_response.text = mock_batch.model_dump_json()
+
+    custom_client = MagicMock()
+    custom_client.models.generate_content.return_value = mock_response
+
+    with patch("receiptsort.core.genai.Client") as mock_client_cls:
+        records = parse_document(img_path, client=custom_client)
+
+    mock_client_cls.assert_not_called()
+    assert len(records) == 1
+    assert records[0]["Vendor"] == "Starbucks"
 # ---------------------------------------------------------------------------
 # 4. export_to_excel
 # ---------------------------------------------------------------------------

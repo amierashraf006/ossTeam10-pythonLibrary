@@ -2,6 +2,7 @@
 
 import csv
 import io
+import os
 from pathlib import Path
 from typing import List, Literal
 from zipfile import ZipFile
@@ -136,18 +137,23 @@ def _tabular_file_to_text(file_path: Path) -> str:
                 writer.writerow(["" if cell is None else str(cell) for cell in row])
     return output.getvalue()
 
-def parse_document(file_path: str | Path) -> List[dict]:
+def parse_document(
+        file_path: str | Path,
+        api_key: str | None = None,
+        client: genai.Client | None = None) -> List[dict]:
     """Extract and categorize financial transactions from a single file using Gemini.
 
     Args:
         file_path (str | Path): Path to an image, PDF, CSV, or Excel file.
+        api_key (str | None): The API key for accessing the Gemini service.
+        client (genai.Client | None): The Gemini client instance.
 
     Returns:
         List[dict]: Extracted transaction records matching ``FinancialDocument``.
 
     Raises:
         FileNotFoundError: If ``file_path`` does not exist.
-        ValueError: If the file extension is not supported.
+        ValueError: If the file extension is not supported or the API key is missing.
 
     Examples:
         >>> records = parse_document("receipt.jpg")
@@ -165,7 +171,18 @@ def parse_document(file_path: str | Path) -> List[dict]:
             f"Unsupported file extension '{ext}'. Supported types: {sorted(SUPPORTED_EXTENSIONS)}"
         )
 
-    client = genai.Client()
+    if client is None:
+        resolved_api_key = (
+            api_key 
+            or os.environ.get("GEMINI_API_KEY")
+            or os.environ.get("GOOGLE_API_KEY")
+        )
+        if not resolved_api_key:
+            raise ValueError(
+                "Missing Gemini API key. Get a free key at https://aistudio.google.com/api-keys, "
+                "then either pass `api_key='...'` to parse_document() or set the GEMINI_API_KEY environment variable."
+            )
+        client = genai.Client(api_key=resolved_api_key)
 
     if ext in MIME_TYPES:
         document_part = types.Part.from_bytes(
