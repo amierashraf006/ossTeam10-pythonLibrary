@@ -249,6 +249,9 @@ def parse_document(
     )
 
     batch = DocumentBatch.model_validate_json(response.text)
+    for item in batch.items:
+        if item.Category not in categories:
+            item.Category = "Other"
     return [item.model_dump() for item in batch.items]
 
 def export_to_excel(records: List[dict], output_path: str | Path) -> Path:
