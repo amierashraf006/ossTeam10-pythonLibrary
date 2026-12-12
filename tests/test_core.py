@@ -67,10 +67,10 @@ def test_financial_document_schema_valid(sample_record: dict):
     assert doc.Total_Amount == 5.50
 
 
-def test_financial_document_invalid_category_rejected(sample_record: dict):
-    sample_record["Category"] = "InvalidCategory"
-    with pytest.raises(ValidationError):
-        FinancialDocument(**sample_record)
+def test_financial_document_accepts_custom_category(sample_record: dict):
+    sample_record["Category"] = "Entertainment"
+    doc = FinancialDocument(**sample_record)
+    assert doc.Category == "Entertainment"
 
 
 def test_document_batch_schema(sample_record: dict):
@@ -223,6 +223,65 @@ def test_parse_document_uses_injected_client(
     mock_client_cls.assert_not_called()
     assert len(records) == 1
     assert records[0]["Vendor"] == "Starbucks"
+
+
+def test_parse_document_custom_categories(
+    sample_record: dict, tmp_path: Path
+):
+    img_path = tmp_path / "receipt.png"
+    img_path.write_bytes(b"fake-image")
+
+    sample_record["Category"] = "Entertainment"
+    mock_batch = DocumentBatch(items=[FinancialDocument(**sample_record)])
+    mock_response = MagicMock()
+    mock_response.text = mock_batch.model_dump_json()
+
+    custom_client = MagicMock()
+    custom_client.models.generate_content.return_value = mock_response
+
+    records = parse_document(
+        img_path,
+        client=custom_client,
+        categories=["Food", "Entertainment", "Other"],
+    )
+
+    assert records[0]["Category"] == "Entertainment"
+    call_kwargs = custom_client.models.generate_content.call_args.kwargs
+    assert "Entertainment" in str(call_kwargs["contents"])
+
+
+def test_parse_document_unlisted_category_falls_back_to_other(
+    sample_record: dict, tmp_path: Path
+):
+    img_path = tmp_path / "receipt.png"
+    img_path.write_bytes(b"fake-image")
+
+    sample_record["Category"] = "UnlistedCategory"
+    mock_batch = DocumentBatch(items=[FinancialDocument(**sample_record)])
+    mock_response = MagicMock()
+    mock_response.text = mock_batch.model_dump_json()
+
+    custom_client = MagicMock()
+    custom_client.models.generate_content.return_value = mock_response
+
+    records = parse_document(
+        img_path,
+        client=custom_client,
+        categories=["Food", "Entertainment"],
+    )
+
+    assert records[0]["Category"] == "Other"
+
+
+def test_parse_document_invalid_categories_raises(tmp_path: Path):
+    img_path = tmp_path / "receipt.png"
+    img_path.write_bytes(b"fake-image")
+
+    with pytest.raises(ValueError):
+        parse_document(img_path, api_key="fake-key", categories=[])
+
+    with pytest.raises(ValueError):
+        parse_document(img_path, api_key="fake-key", categories=["   "])
 # ---------------------------------------------------------------------------
 # 4. export_to_excel
 # ---------------------------------------------------------------------------
