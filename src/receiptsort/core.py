@@ -14,6 +14,17 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from pydantic import BaseModel, Field
 
+DEFAULT_CATEGORIES = [
+    "Transportation", 
+    "Food & Dining", 
+    "Utilities", 
+    "Office & Supplies", 
+    "IT & Hardware", 
+    "Banking & Finance", 
+    "Accommodation", 
+    "Others"
+]
+
 SUPPORTED_EXTENSIONS = {".jpeg", ".jpg", ".png", ".pdf", ".csv", ".xlsx"}
 
 MIME_TYPES = {
@@ -23,18 +34,31 @@ MIME_TYPES = {
     ".pdf": "application/pdf",
 }
 
+
 EXTRACTION_PROMPT = """
 You are an expert financial document parser and bookkeeper.
+
 Analyze the provided financial document (receipt, invoice, bank slip, statement, or ledger)
 and extract every distinct financial transaction into the requested structured JSON schema.
 
 Rules:
-1. Extract Date in YYYY-MM-DD format and Time in HH:MM 24-hour format (use '--:--' if unavailable).
-2. Classify each transaction strictly into one of the allowed Category values.
-3. Set AI_Inferred to 'Yes' if you inferred the Category from the vendor/context rather than seeing it explicitly printed on the document; otherwise 'No'.
-4. Ensure Subtotal, Tax, and Total_Amount are numeric floats (use 0.0 if tax or subtotal is not itemized).
+1. Extract Date in YYYY-MM-DD format and Time in HH:MM 24-hour format.
+   Use '--:--' if the time is unavailable.
+2. Classify each transaction using only one of the allowed Category values provided.
+   Do not create, modify, or invent categories.
+3. Set AI_Inferred to 'Yes' if you inferred the Category from the vendor or document context
+   rather than finding it explicitly printed on the document. Otherwise, set it to 'No'.
+4. Ensure Subtotal, Tax, and Total_Amount are numeric floats.
+   Use 0.0 if the subtotal or tax is unavailable or not itemized.
 5. Use standard 3-letter ISO currency codes (e.g., USD, MYR, KRW, EUR, SGD).
+6. Extract all available information accurately. Do not invent missing details.
+7. Return every distinct financial transaction found in the document.
+8. Follow the requested JSON schema exactly.
+
+Allowed Category values:
+{categories}
 """
+
 
 class FinancialDocument(BaseModel):
     """Structured schema representing a single extracted financial transaction."""
@@ -50,10 +74,7 @@ class FinancialDocument(BaseModel):
         "Debit Note", "Credit Note", "Utility Bill", "Customer Folio", "Other"
     ]
     Vendor: str = Field(description="Merchant, bank, or issuer name.")
-    Category: Literal[
-        "Transportation", "Food & Dining", "Utilities", "Office & Supplies",
-        "IT & Hardware", "Banking & Finance", "Accommodation", "Other"
-    ]
+    Category: str = Field(description="General expense category.")
     Sub_Category: str = Field(description="Specific expense sub-category.")
     Subtotal: float = Field(description="Amount before tax.")
     Tax: float = Field(description="Total tax amount.")
@@ -137,16 +158,36 @@ def _tabular_file_to_text(file_path: Path) -> str:
                 writer.writerow(["" if cell is None else str(cell) for cell in row])
     return output.getvalue()
 
+def _get_categories(categories):
+    if categories is None:
+        return DEFAULT_CATEGORIES
+
+    if not categories or not all(
+        isinstance(c, str) and c.strip() for c in categories
+    ):
+        raise ValueError("Categories must be a non-empty list of strings.")
+
+    categories = [c.strip() for c in categories]
+
+    if len(categories) != len(set(categories)):
+        raise ValueError("Categories cannot contain duplicates.")
+
+    return categories
+
 def parse_document(
-        file_path: str | Path,
-        api_key: str | None = None,
-        client: genai.Client | None = None) -> List[dict]:
+    file_path: str | Path,
+    api_key: str | None = None,
+    client: genai.Client | None = None,
+    categories: List[str] | None = None
+    ) -> List[dict]:
+    
     """Extract and categorize financial transactions from a single file using Gemini.
 
     Args:
         file_path (str | Path): Path to an image, PDF, CSV, or Excel file.
         api_key (str | None): The API key for accessing the Gemini service.
         client (genai.Client | None): The Gemini client instance.
+        categories (List[str] | None): The list of categories to filter transactions.
 
     Returns:
         List[dict]: Extracted transaction records matching ``FinancialDocument``.
@@ -164,6 +205,9 @@ def parse_document(
     path = Path(file_path)
     if not path.is_file():
         raise FileNotFoundError(f"Document not found: {path}")
+
+    categories = _get_categories(categories)
+    prompt = EXTRACTION_PROMPT.format(categories=", ".join(categories))
 
     ext = path.suffix.lower()
     if ext not in SUPPORTED_EXTENSIONS:
@@ -189,10 +233,10 @@ def parse_document(
             data=path.read_bytes(),
             mime_type=MIME_TYPES[ext],
         )
-        contents = [EXTRACTION_PROMPT, document_part]
+        contents = [prompt, document_part]
     else:
         tabular_text = _tabular_file_to_text(path)
-        contents = [f"{EXTRACTION_PROMPT}\n\nDocument Data ({path.name}):\n{tabular_text}"]
+        contents = [f"{prompt}\n\nDocument Data ({path.name}):\n{tabular_text}"]
 
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
@@ -205,6 +249,9 @@ def parse_document(
     )
 
     batch = DocumentBatch.model_validate_json(response.text)
+    for item in batch.items:
+        if item.Category not in categories:
+            item.Category = "Other"
     return [item.model_dump() for item in batch.items]
 
 def export_to_excel(records: List[dict], output_path: str | Path) -> Path:
