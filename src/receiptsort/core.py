@@ -22,7 +22,7 @@ DEFAULT_CATEGORIES = [
     "IT & Hardware", 
     "Banking & Finance", 
     "Accommodation", 
-    "Other"
+    "Others"
 ]
 
 SUPPORTED_EXTENSIONS = {".jpeg", ".jpg", ".png", ".pdf", ".csv", ".xlsx"}
