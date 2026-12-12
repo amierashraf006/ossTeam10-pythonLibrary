@@ -67,10 +67,10 @@ def test_financial_document_schema_valid(sample_record: dict):
     assert doc.Total_Amount == 5.50
 
 
-def test_financial_document_invalid_category_rejected(sample_record: dict):
-    sample_record["Category"] = "InvalidCategory"
-    with pytest.raises(ValidationError):
-        FinancialDocument(**sample_record)
+def test_financial_document_accepts_custom_category(sample_record: dict):
+    sample_record["Category"] = "Entertainment"
+    doc = FinancialDocument(**sample_record)
+    assert doc.Category == "Entertainment"
 
 
 def test_document_batch_schema(sample_record: dict):
