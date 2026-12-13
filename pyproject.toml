@@ -5,24 +5,26 @@ build-backend = "hatchling.build"
 [project]
 name = "receiptsort"
 version = "0.2.0"
-description = "classifiy transaction input into respective categories"
+description = "AI-powered financial document extraction and transaction categorization"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 authors = [{ name = "Team 10" }]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+]
 dependencies = [
     "Pillow>=10",
     "numpy>=1.26",
     "pydantic>=2.0",
     "openpyxl>=3.1",
     "google-genai>=1.0.0",
+]
+[project.optional-dependencies]
+dev = [
     "pytest>=8.0.0",
 ]
-classifiers = [
-  "Programming Language :: Python :: 3",
-  "Operating System :: OS Independent",
-]
-
 [project.urls]
 Homepage = "https://github.com/amierashraf006/ossTeam10-pythonLibrary"
 Documentation = "https://amierashraf006.github.io/ossTeam10-pythonLibrary/"

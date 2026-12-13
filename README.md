@@ -1,63 +1,122 @@
 # ossTeam10-pythonLibrary
 
 ## 1. What it does        
-Small business owners, accountants, and personal finance managers often spend hours manually sorting through monthly receipts. This library automates document parsing and categorization using Google Gemini AI and Pydantic:
+Small business owners, accountants, and personal finance managers often spend considerable time manually organizing financial documents. ReceiptSort automates the extraction and organization of financial transaction data using Google Gemini AI and Pydantic.
 
-- **ZIP Archive Processing:** Loads a ZIP file containing raw receipt formatted as `.jpg`, `.png`, or `.pdf`.
-- **Gemini-Powered Extraction & Classification:** Uses Google Gemini AI to extract structured details (receipt type, receipt number, currency, tax amount, date, and file name) and classifies transactions across 8 core categories: **Transportation, Food & Dining, Utilities, Office & Supplies, IT & Hardware, Banking & Finance, Accommodation, and Other**. Unmatched entries are tagged as `Uncategorized`.
-- **Non-Destructive Export:** Saves a new Excel file populated with the structured fields and assigned categories using `openpyxl`.
-  
+The library provides the following features:
+
+- ZIP Archive Processing: Extracts supported financial documents from a ZIP archive, including .jpg, .jpeg, .png, .pdf, .csv, and .xlsx files.
+
+- AI-Powered Data Extraction: Uses Google Gemini AI to identify and extract transaction details, such as dates, receipt numbers, vendors, document types, amounts, currencies, and payment methods.
+
+Transaction Categorization: Automatically assigns categories to extracted transactions. Users can also provide their own category list instead of using the default categories.
+
+AI-Inferred Identification: Identifies whether a transaction's category was inferred by AI rather than explicitly stated in the original document.
+
+Structured Data Validation: Uses Pydantic's FinancialDocument schema to maintain a consistent structure for extracted transaction records.
+
+Excel Export: Exports extracted transaction records into a formatted Excel spreadsheet without modifying the original documents.
+
 ## 2. Installation        
-- Install the package from TestPyPI (dependencies are installed from PyPI):
+ReceiptSort is available on TestPyPI.
 
+Install the package using pip:
 ```bash
-pip install -i https://pypi.org --extra-index-url https://pypi.org receiptsort==0.1.0
+python -m pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ receiptsort==0.2.0
 ```
+
+The TestPyPI index provides the ReceiptSort package, while the PyPI index provides its dependencies.
 
 ## 3. Quick start         
+- The following example demonstrates how to extract financial documents from a ZIP archive, parse them using AI, and export the results to Excel.
+
 ```python
-from ossimg.core import grayscale
-input_file = "input.png"
-output_file = "output.png"
-result = grayscale(input_file, output_file)
-print(result)
+from receiptsort import extract_zip, parse_document, export_to_excel
+
+# Extract supported documents from a ZIP archive
+files = extract_zip("receipts.zip", "extracted_receipts")
+
+# Parse each document using Gemini AI
+records = []
+
+for file in files:
+    result = parse_document(file)
+    records.extend(result)
+
+# Export the extracted records to Excel
+export_to_excel(records, "financial_records.xlsx")
 ```
 
-## 4. Dependencies      
-1. Pandas
-License: BSD 3-Clause 
+- Users can provide their own expense categories when parsing documents.
 
-2. Openpyxl
-License: MIT
+```python
+from receiptsort import parse_document
 
-2. RapidFuzz (For fuzzy comparison, text matching and handle typos)
-License: MIT
+custom_categories = [
+    "Travel",
+    "Food",
+    "Shopping",
+    "Education",
+    "Others"
+]
 
-3. PyTesseract (Python wrapper for Tesseract-OCR, read & extract text from images)
-License: Apache 2.0
+records = parse_document(
+    "receipt.jpg",
+    categories=custom_categories
+)
+```
 
-4. Teserract-OCR (Open-Source optical character, scan images to recognise text)
-License: Apache 2.0
+## 4. Dependencies
+ReceiptSort requires Python 3.10 or later.
 
-5. StreamLit (Build and share interactive UI)
-License: Apache 2.0
+The library uses the following dependencies:
+1. Pillow (HPND License): Handles image files.
+2. NumPy (BSD 3-Clause License): Provides numerical computing support.
+3. Pydantic (MIT License): Validates and structures extracted financial data.
+4. OpenPyXL (MIT License): Creates and exports Excel spreadsheets.
+5. Google GenAI SDK (Apache 2.0 License): Connects the library to Google Gemini AI.
+6. Pytest (MIT License): Supports automated testing.
 
-6. The Gemini SDK (Connecting applications to Gemini AI models)
-License: Apache 2.0
-
-7. Pydantic (Data validation and parsing, use Python type hints to enforce data schemas)
-License: MIT
+These dependencies are installed automatically when ReceiptSort is installed using pip.
 
 ## 5. Tests              
-python -m pip install -e . pytest
+To run the automated tests, first clone the repository and navigate to the project directory.
+
+Install the library in editable mode:
+```bash
+python -m pip install -e .
+```
+
+Install pytest:
+```bash
+python -m pip install pytest
+```
+
+Run the test suite:
+```bash
 python -m pytest
+```
+
+These tests help verify that the library functions behave as expected during development.
 
 ## 6. Documentation       <- MkDocs site, API page link
-- The project documentation is available on our MkDocs website.
+The project documentation is available through our MkDocs website:
+
 - MkDocssite: https://amierashraf006.github.io/ossTeam10-pythonLibrary
 - API page link: https://amierashraf006.github.io/ossTeam10-pythonLibrary/api/
 
-## 7. Release             <- TODO (later in this course)
+The documentation provides information about the library, its installation, usage, and available API functions.
+
+## 7. Release
+Current version: 0.2.0
+
+ReceiptSort 0.2.0 is published on TestPyPI.
+This release includes:
+- Updated Google Gemini model.
+- Customizable transaction categories.
+- Public FinancialDocument schema.
+
+The release process for future versions will be documented as part of the course.
 
 ## 8. Team                
 1. Team Members & GitHub IDs:
