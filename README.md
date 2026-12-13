@@ -57,7 +57,7 @@ custom_categories = [
     "Food",
     "Shopping",
     "Education",
-    "Other"
+    "Others"
 ]
 
 records = parse_document(
